@@ -656,7 +656,7 @@ SOLUTIONS:
                 self._handle_extension_loading_failure()
 
             # Connect to database and load extension
-            self._connect_and_load_extension()
+            await asyncio.to_thread(self._connect_and_load_extension)
 
             # Check if database is already initialized by another process
             # This prevents DDL lock conflicts when multiple servers start concurrently
@@ -997,7 +997,10 @@ SOLUTIONS:
                         return
 
                     # Create ONNX model
-                    onnx_model = get_onnx_embedding_model(self.embedding_model_name)
+                    onnx_model = await asyncio.to_thread(
+                        get_onnx_embedding_model,
+                        self.embedding_model_name,
+                    )
                     if onnx_model:
                         self.embedding_model = onnx_model
                         self.embedding_dimension = onnx_model.embedding_dimension
@@ -1065,7 +1068,11 @@ SOLUTIONS:
                         if snapshot_dirs:
                             model_path = os.path.join(snapshots_path, snapshot_dirs[0])
                             logger.info(f"Loading model from cache: {model_path}")
-                            self.embedding_model = SentenceTransformer(model_path, device=device)
+                            self.embedding_model = await asyncio.to_thread(
+                                SentenceTransformer,
+                                model_path,
+                                device=device,
+                            )
                         else:
                             raise FileNotFoundError("No snapshot found")
                     else:
@@ -1077,7 +1084,11 @@ SOLUTIONS:
                 # Try to download the model (may fail in Docker without network)
                 try:
                     logger.info("Attempting to download model from Hugging Face...")
-                    self.embedding_model = SentenceTransformer(self.embedding_model_name, device=device)
+                    self.embedding_model = await asyncio.to_thread(
+                        SentenceTransformer,
+                        self.embedding_model_name,
+                        device=device,
+                    )
                 except OSError as download_error:
                     # Check if this is a network connectivity issue
                     error_msg = str(download_error)
@@ -1116,10 +1127,18 @@ SOLUTIONS:
                 logger.warning(f"Failed to load from cache: {cache_error}")
                 # Fallback to normal loading (may fail if offline)
                 logger.info("Attempting normal model loading...")
-                self.embedding_model = SentenceTransformer(self.embedding_model_name, device=device)
+                self.embedding_model = await asyncio.to_thread(
+                    SentenceTransformer,
+                    self.embedding_model_name,
+                    device=device,
+                )
 
             # Update embedding dimension based on actual model
-            test_embedding = self.embedding_model.encode(["test"], convert_to_numpy=True)
+            test_embedding = await asyncio.to_thread(
+                self.embedding_model.encode,
+                ["test"],
+                convert_to_numpy=True,
+            )
             self.embedding_dimension = test_embedding.shape[1]
 
             # Cache the model and its dimension
